@@ -22,7 +22,7 @@
 
 示例：`$shape.Tags.Add('SCI_ID','c001-neuron')`。组内部不要重复标记。复制组件应获得新 ID；替换保留原 ID。可额外使用 `SCI_NAME` 保存语义名称；源码已有对应结构时不强制重复写标签。
 
-兼容旧名 `CMPV_001_name` / `CMPR_002_name`。导出器先收集再排序；检测跨页 ID 冲突和类型冲突；逻辑组件使用 ShapeRange 导出，不对生产页执行分组。
+兼容旧名 `CMPV_001_name` / `CMPR_002_name`。导出器按次序收集组件，检测跨页 ID 冲突及类型冲突。多个原生对象通过一个 ShapeRange 一起导出，不对生产页执行分组。升级或更换 Office 后，用两个相距较远的形状测试，检查 SVG 与 PNG 的两端是否都存在。仅有文件或成功提示无法证明组件完整。
 
 ```powershell
 powershell.exe -NoProfile -File scripts/export_components.ps1 -PresentationPath 'D:\work\Final_editable.pptx' -OutputDirectory 'D:\work\Components'

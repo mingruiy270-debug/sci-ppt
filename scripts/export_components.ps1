@@ -50,7 +50,14 @@ $width=[int]($deck.PageSetup.SlideWidth*$PngScale)
 $height=[int]($deck.PageSetup.SlideHeight*$PngScale)
 foreach($record in $sorted){
  $shapes=$deck.Slides.Item($record.Page).Shapes
- $target=if($record.Indices.Count -eq 1){$shapes.Item($record.Indices[0])}else{$shapes.Range([object[]]$record.Indices.ToArray())}
+ # Assign COM objects directly. Piping a ShapeRange through an if expression
+ # enumerates it and makes successive exports overwrite the same file.
+ if($record.Indices.Count -eq 1){
+  $target=$shapes.Item($record.Indices[0])
+ }else{
+  $target=$shapes.Range([object[]]$record.Indices.ToArray())
+  if($target.Count -ne $record.Indices.Count){throw "Incomplete shape range: $($record.Id)"}
+ }
  # Stage exports before committing. Do not group or mutate production objects.
  $staging=Join-Path $output ('.export-'+[guid]::NewGuid().ToString('N'))
  [IO.Directory]::CreateDirectory($staging)|Out-Null

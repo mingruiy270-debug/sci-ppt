@@ -28,7 +28,11 @@
 | 科研示意图复现 | 参考图、矢量素材、原始文字 | 可编辑结构与真实图像合理结合 |
 | 已有PPT优化 | PPTX、源素材、修改意见 | 调整布局、密度、讲解层次与组件 |
 
-PDF、DOCX、Markdown、图片和已有PPT均可作为任务材料。解析依赖Codex当前可用的文件读取、转换或桌面工具；仓库没有内置通用PDF/DOCX解析器或OCR服务。尽量提供可读取正文、最终图注和清晰源图。
+PDF、DOCX、Markdown、图片和已有 PPT 均可作为任务材料。可在本地提取正文并按页码、段落或行号定位。PDF 文本提取按需使用 PyMuPDF。扫描件需另行读图或 OCR。模型结合结果段落、图注和清晰原图决定讲述顺序。
+
+### 学位答辩
+
+使用 [答辩设计](references/defense.md) 将研究问题、实验设计与主要发现连起来。根据实际图片比例试排，比较并列、上下、一大两小及侧栏解读。可生成计时讲稿与可点击的备答目录。每页保留原图与讲稿，普通放映跳过备答页。
 
 ## 完整功能
 
@@ -61,7 +65,7 @@ PDF、DOCX、Markdown、图片和已有PPT均可作为任务材料。解析依�
 
 - 为每页补充读图顺序、方法解释、统计单位、关键结果和页间过渡。
 - 可提供独立Markdown讲稿及PPT内备注。
-- 页面突出重点，详细参数放入备注；完整来源可放备注，页脚使用简短图号或出处。
+- 页面突出重点，按听众需要安排细节。用户要求省略的技术细节也不放进备注。完整来源可放备注，页脚使用简短图号或出处。
 
 ### 5. 科研示意图的可编辑复现
 
@@ -182,7 +186,17 @@ python .agents/skills/sci-ppt/scripts/build_deck.py .agents/skills/sci-ppt/examp
 python .agents/skills/sci-ppt/scripts/check_delivery.py --pptx output/example.pptx --details
 ```
 
-JSON内路径相对配置文件解析。图片按原比例内嵌，不自动裁切；坐标为英寸，字号为pt。默认布局面向16:9横屏，其他比例需调整布局。支持标题、章节、页脚、来源、备注、总结带、图片、文本、矩形及箭头。详见 [deck-spec.md](references/deck-spec.md)。
+JSON 内路径相对配置文件解析。图片按原比例嵌入，默认不裁切。16:9 和 4:3 可共用自动布局，手工坐标以英寸为单位。用 `layout: auto` 为 1–3 幅图分配空间，用 `paper` 和 `anchors` 校验正文位置。详见 [deck-spec.md](references/deck-spec.md)。
+
+### 从论文到答辩
+
+以下命令分别用于读稿、将一份三页演示文稿组织为两页主讲和一页备答，以及复查。已有长稿时由模型根据讲述顺序改写页码、时长和备答标签。
+
+```bash
+python scripts/read_paper.py paper.docx --find "Results|Figure|研究结果|图"
+python scripts/prepare_defense.py talk.pptx examples/defense_plan.json --output output/defense.pptx --guide output/talk.md
+python scripts/check_delivery.py --pptx output/defense.pptx --baseline talk.pptx --layout --details
+```
 
 可选参数：`--components <目录>` 检查组件，`--baseline <修改前PPTX>` 辅助检测原生对象ID丢失；ID变化本身不证明视觉错误。
 
@@ -192,7 +206,7 @@ JSON内路径相对配置文件解析。图片按原比例内嵌，不自动裁�
 powershell.exe -NoProfile -File .agents/skills/sci-ppt/scripts/render_deck.ps1 -PresentationPath output/example.pptx -OutputDirectory output/previews
 ```
 
-已有输出目录需明确加 `-Overwrite`。仍需检查预览，不能仅依赖退出状态。
+已有非空输出目录需明确加 `-Overwrite`。渲染会按原比例导出，可用 `-Width 1600 -Slides "2,5,7"` 复查指定页。检查包括文字越框、行首标点和孤行。仍需逐页看预览，特别检查图内小字。使用新目录避免旧版多余页混入。
 
 ### 桌面会话
 
@@ -237,6 +251,10 @@ powershell.exe -NoProfile -File .agents/skills/sci-ppt/scripts/export_components
 | [SKILL.md](SKILL.md) | 技能入口、工作路线和边界 |
 | [agents/openai.yaml](agents/openai.yaml) | 技能展示配置 |
 | [paper-to-deck.md](references/paper-to-deck.md) | 论文叙事、证据与听众适配 |
+| [defense.md](references/defense.md) | 学位答辩设计及备答导航 |
+| [read_paper.py](scripts/read_paper.py) | 本地论文正文提取与来源定位 |
+| [evidence_layout.py](scripts/evidence_layout.py) | 图文自动布局与外围留白测量 |
+| [prepare_defense.py](scripts/prepare_defense.py) | 主讲时间、备答页、返回链接与讲稿 |
 | [deck-spec.md](references/deck-spec.md) | JSON接口 |
 | [components.md](references/components.md) | 组件标记与导出 |
 | [visible-work.md](references/visible-work.md) | 桌面会话与阶段展示 |
@@ -249,4 +267,4 @@ powershell.exe -NoProfile -File .agents/skills/sci-ppt/scripts/export_components
 | [synthetic_deck.json](examples/synthetic_deck.json) | 不含科研数据的合成示例 |
 | [requirements.txt](requirements.txt) | Python依赖 |
 
-技能版本 **1.2.1**：保留1.1.0的示意图与组件工具，增加论文汇报、讲稿、来源记录和听众适配的多图叙事。本次README完善不改变代码版本。
+技能版本 **1.3.0**。在仓库根目录执行 `python -m unittest discover -s tests -v` 运行本地合成测试。Windows PowerPoint 实际放映检查另行执行。
