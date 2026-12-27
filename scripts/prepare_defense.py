@@ -82,6 +82,16 @@ def build(prs, plan, output, guide=None):
         return [x*w,y*h,a*w,b*h]
     entries = [f'# {plan.get("title","答辩讲稿")}', '',
                f'主讲 {len(main)} 页，预计 {clock(total)}。另有 {len(extra)} 页备答。', '']
+    sources = plan.get('sources', {})
+    valid_sources = {str(i) for i in order}
+    if not isinstance(sources, dict) or any(str(key) not in valid_sources
+            or not isinstance(val,str) or not val.strip() for key,val in sources.items()):
+        raise ValueError('sources must map an original slide number to a short source citation')
+    if plan.get('source_note'):
+        entries.extend([plan['source_note'],''])
+    def cite(num):
+        ref = sources.get(str(num),sources.get(num))
+        return f'来源　{ref}' if ref else f'原页 {num}'
     # python-pptx has no public slide move API. Move only index elements,
     # keeping the presentation relationships, notes and media intact.
     ids = prs.slides._sldIdLst
@@ -101,7 +111,7 @@ def build(prs, plan, output, guide=None):
     for j,(num,sec) in enumerate(main,1):
         slide = original[num-1]
         entries.extend([f'## {j:02}　{title(slide)}', '',
-                        f'{clock(elapsed)}–{clock(elapsed+sec)}　·　原页 {num}', '',
+                        f'{clock(elapsed)}–{clock(elapsed+sec)}　·　{cite(num)}', '',
                         slide.notes_slide.notes_text_frame.text, ''])
         elapsed += sec
     if extra:
@@ -120,7 +130,9 @@ def build(prs, plan, output, guide=None):
         width = .91/cols
         row_h = min(.53/rows, .19)
         top = .385+(.53-row_h*rows)/2
-        entries.extend(['## 答辩交流', '', '选择问题可跳转至隐藏的备答页，点击返回按钮回到本页。', ''])
+        menu.notes_slide.notes_text_frame.text = plan.get('closing_notes','谢谢各位老师，欢迎提问。')
+        entries.extend([f'## {len(main)+1:02}　答辩交流', '', menu.notes_slide.notes_text_frame.text,
+                        '', '点击问题跳转至备答页，点击返回按钮回到本页。', ''])
         for n, (num,caption) in enumerate(extra):
             target = original[num-1]
             x,y = .045+width*(n%cols),top+row_h*(n//cols)
@@ -143,9 +155,8 @@ def build(prs, plan, output, guide=None):
             back = label(target,'back-to-qa',plan.get('back_label','返回'),slot,
                          min(13*k,slot[3]*49,slot[2]*27),font,'FFFFFF',accent,True)
             back.click_action.target_slide = menu
-            entries.extend([f'### {n+1:02}　{caption}　·　原页 {num}', '',
+            entries.extend([f'### {n+1:02}　{caption}　·　放映文件第 {len(main)+n+2} 页', '', cite(num), '',
                             target.notes_slide.notes_text_frame.text,''])
-        menu.notes_slide.notes_text_frame.text = plan.get('closing_notes','谢谢各位老师，欢迎提问。')
     if plan.get('title'):
         prs.core_properties.title = plan['title']
     buf = BytesIO()

@@ -4,6 +4,23 @@ from unicodedata import east_asian_width
 from PIL import Image, ImageChops
 
 
+def margins_for(pic, item):
+    """Convert a manually reviewed source window to reversible PowerPoint crops."""
+    if 'panel' not in item:
+        return white_margins(pic) if item.get('trim_white') else (0,0,0,0)
+    if item.get('trim_white'):
+        raise ValueError('Use panel or trim_white, not both')
+    if getattr(pic,'is_animated',False) or pic.getexif().get(274,1)!=1:
+        raise ValueError('Select an upright, single-frame source for panel display')
+    p = item['panel']
+    if not isinstance(p,(tuple,list)) or len(p)!=4 or not all(type(v) in (int,float) for v in p):
+        raise ValueError('panel must be [left, top, right, bottom] as fractions')
+    l,t,r,b = p
+    if not (0<=l<r<=1 and 0<=t<b<=1 and (r-l)*pic.width>=1 and (b-t)*pic.height>=1):
+        raise ValueError('panel outside source or smaller than a pixel')
+    return l,t,1-r,1-b
+
+
 def white_margins(pic, pad=.015):
     """Measure only contiguous, entirely white/transparent edges for native PPT cropping."""
     if getattr(pic,'is_animated',False) or pic.getexif().get(274,1)!=1:
@@ -110,7 +127,7 @@ def compose(page, parent, sw, sh, theme):
     ratios, crops = [], []
     for im in images:
         with Image.open(parent/im['path']) as pic:
-            margins = white_margins(pic) if im.get('trim_white') else (0,0,0,0)
+            margins = margins_for(pic,im)
             crops.append(margins)
             ratios.append(aspect(pic,margins))
     scale = min(1, sw/(40/3), sh/7.5)

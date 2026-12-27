@@ -26,7 +26,36 @@ def inventory(deck):
     return result
 
 
-def layout_issues(slide, page, width, height):
+def cropped_edges(shape):
+    """Identify internal crop boundaries crossing dark foreground pixels."""
+    from PIL import Image
+    from io import BytesIO
+    crops = shape.crop_left,shape.crop_top,shape.crop_right,shape.crop_bottom
+    if not any(v!=0 for v in crops):
+        return []
+    with Image.open(BytesIO(shape.image.blob)) as im:
+        w,h = im.size
+        x,y = round(w*crops[0]),round(h*crops[1])
+        r,b = round(w*(1-crops[2])),round(h*(1-crops[3]))
+        if not (0<=x<r<=w and 0<=y<b<=h):
+            return ['outside source']
+        result = []
+        for side,coord,limit in [('left',x,w),('right',r,w),('top',y,h),('bottom',b,h)]:
+            if not 0 < coord < limit:
+                continue
+            vertical = side in ('left','right')
+            edges=[]
+            for j in (coord-1,coord):
+                pixels = im.crop((j,y,j+1,b) if vertical else (x,j,r,j+1))
+                if 'A' in pixels.getbands() or 'transparency' in pixels.info:
+                    pixels = Image.alpha_composite(Image.new('RGBA', pixels.size,'white'),pixels.convert('RGBA'))
+                edges.append(pixels.convert('L').tobytes())
+            if any(a<190 and bval<190 for a,bval in zip(*edges)):
+                result.append(side)
+        return result
+
+
+def layout_issues(slide, page, width, height, panel_edges=False):
     """Flag candidates for review, ignoring backgrounds and small incidental intersections."""
     items, figures = [], []
     for shape in slide.shapes:
@@ -43,6 +72,13 @@ def layout_issues(slide, page, width, height):
             continue
         if picture:
             figures.append(w*h)
+            if panel_edges:
+                try:
+                    sides = cropped_edges(shape)
+                    if sides:
+                        yield f'Slide {page}: inspect cropped edge of {tag}: {", ".join(sides)}'
+                except (OSError, ValueError, AttributeError, ImportError) as exc:
+                    yield f'Slide {page}: crop not inspected for {tag}: {exc}'
         if not picture and shape.name not in ('page','source','section','source-footer','back-to-qa'):
             if any(r.text.strip() and r.font.size and r.font.size.pt < 16
                    for p in shape.text_frame.paragraphs for r in p.runs):
@@ -59,7 +95,7 @@ def layout_issues(slide, page, width, height):
             yield f'Slide {page}: possible overlap: {a[0]} / {b[0]}'
 
 
-def check(pptx, components=None, baseline=None, layout=False):
+def check(pptx, components=None, baseline=None, layout=False, panel_edges=False):
     errors, warnings = [], []
     counts = {'slides': 0, 'text_runs': 0, 'components': 0}
     try:
@@ -72,8 +108,8 @@ def check(pptx, components=None, baseline=None, layout=False):
             errors.append('No visible slides')
         for i,slide in enumerate(slides,1):
             counts['text_runs'] += sum(bool(n.text) for n in slide._element.xpath('.//a:t'))
-            if layout:
-                warnings.extend(layout_issues(slide,i,deck.slide_width,deck.slide_height))
+            if layout or panel_edges:
+                warnings.extend(layout_issues(slide,i,deck.slide_width,deck.slide_height,panel_edges))
         with zipfile.ZipFile(pptx) as archive:
             from posixpath import dirname, join, normpath
             from urllib.parse import unquote
@@ -142,8 +178,9 @@ def main():
     parser.add_argument('--details', action='store_true')
     parser.add_argument('--layout', action='store_true', help='Review text/picture bounds, scale and overlaps')
     parser.add_argument('--baseline', type=Path, help='Optional pre-grouping PPTX; detect native object loss, not visual fidelity')
+    parser.add_argument('--panel-edges',action='store_true',help='Include layout checks and flag crops crossing dark pixels; inspect each flag visually')
     args = parser.parse_args()
-    result = check(args.pptx, args.components, args.baseline, args.layout)
+    result = check(args.pptx, args.components, args.baseline, args.layout, args.panel_edges)
     if args.details:
         print(json.dumps(result, ensure_ascii=True, indent=2))
     else:

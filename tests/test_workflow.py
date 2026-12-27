@@ -160,6 +160,80 @@ class Workflow(unittest.TestCase):
             build_deck.build(ROOT/'examples'/'synthetic_deck.json',self.path)
         self.assertEqual('PASS',check_delivery.check(self.path)['status'])
 
+    def test_word_math_and_split_figure_caption(self):
+        p=self.d/'equation.docx'
+        with ZipFile(p,'w') as z:
+            z.writestr('word/document.xml','''<w:document
+                xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+                xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
+                <w:body>
+                <w:p><w:r><w:t>See Fig. 2B.</w:t><w:tab/></w:r><m:oMath>
+                <m:sSup><m:e><m:r><m:t>x</m:t></m:r></m:e>
+                <m:sup><m:r><m:t>3</m:t></m:r></m:sup></m:sSup></m:oMath></w:p>
+                <w:p><w:r><w:t>Figure 20. Unrelated</w:t></w:r></w:p>
+                <w:p><w:r><w:t>Figure 2. Example</w:t></w:r></w:p>
+                <w:p><w:r><w:t>(A) First. (B) Second.</w:t></w:r></w:p>
+                </w:body></w:document>''')
+        doc=read_paper.read(p)
+        self.assertEqual('See Fig. 2B. x^(3)',doc['P1'])
+        self.assertEqual(['P1','P3','P4'],read_paper.figure_context(doc,2))
+
+    def test_shifted_anchor_fails(self):
+        self.make([dict(self.pages[0],anchor_checks={'L1':'A'})])
+        with self.assertRaisesRegex(ValueError,'L1'):
+            self.make([dict(self.pages[0],anchor_checks={'L1':'Wrong result'})])
+        with self.assertRaises(ValueError):
+            read_paper.check_anchors({'P1':'0.123'},['P1'],{'P1':'0.12'})
+
+    def test_worksheet_header_offset_and_missing_values(self):
+        try:
+            import openpyxl
+        except ImportError:
+            self.skipTest('optional openpyxl unavailable')
+        p=self.d/'supplement.xlsx'
+        b=openpyxl.Workbook()
+        s=b.active
+        s.append(['Example']); s.append(['Group','Value'])
+        s.append(['A',None]);s.append(['B',0])
+        b.save(p)
+        rows=dict(read_paper.table_rows(p,s.title,2))
+        self.assertIsNone(rows[3]['Value'])
+        self.assertEqual(0,rows[4]['Value'])
+        with self.assertRaises(ValueError):
+            list(read_paper.table_rows(p,s.title,1))
+
+    def test_panel_view_preserves_aspect_and_full_tiff(self):
+        p=self.d/'large.tiff'
+        with Image.open(self.d/'1.png') as im:
+            im.save(p)
+        item=dict(path=p.name,panel=[.25,0,.75,1])
+        d=self.make([dict(self.pages[0],images=[item])])
+        img=next(o for o in d.slides[0].shapes if o.shape_type==13)
+        self.assertEqual(img.image.blob,p.read_bytes())
+        self.assertAlmostEqual(img.width/img.height,250/140,places=5)
+        self.assertEqual(['left','right'],check_delivery.cropped_edges(img))
+        self.assertEqual('UNVERIFIED',check_delivery.check(self.path,panel_edges=True)['status'])
+        safe=dict(item,panel=[.01,0,.99,1],box=[.4,2,10,4])
+        d=self.make([dict(title='Manual',images=[safe],anchors=['L2'])])
+        img=next(o for o in d.slides[0].shapes if o.shape_type==13)
+        self.assertEqual([],check_delivery.cropped_edges(img))
+        self.assertAlmostEqual(img.crop_left,.01)
+        self.assertEqual('PASS',check_delivery.check(self.path,panel_edges=True)['status'])
+        for window in ([0,0,1,1.1],[.2,0,.1,1],[0,.5,1,.5]):
+            with self.assertRaises(ValueError):
+                self.make([dict(self.pages[0],images=[dict(item,panel=window)])])
+
+    def test_guide_uses_original_sources_after_reordering(self):
+        guide=self.d/'notes.md'
+        plan=dict(main=[[2,25],[1,35]],backup=[[3,'Extra']],
+                  sources={'2':'Fig. B','3':'Dataset C'},closing_notes='Thank you')
+        with redirect_stdout(StringIO()):
+            prepare_defense.build(self.make(),plan,self.out,guide)
+        doc=guide.read_text(encoding='utf8')
+        self.assertLess(doc.index('Fig. B'),doc.index('Observation 2'))
+        self.assertLess(doc.index('Thank you'),doc.index('Dataset C'))
+        self.assertIn('第 4 页',doc)
+
 
 if __name__=='__main__':
     unittest.main()

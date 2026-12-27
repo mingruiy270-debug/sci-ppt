@@ -2,12 +2,12 @@
 name: sci-ppt
 description: Design editable academic PowerPoint decks from manuscripts, figure assets and existing presentations. Use for thesis defenses, paper-to-PPT, journal clubs, lab meetings and scientific diagram reconstruction. Supports evidence-led layout, timed talks, linked backup slides, speaker notes and rendered slide review.
 metadata:
-  version: "1.3.0"
+  version: "1.4.0"
 ---
 
 # sci-ppt skill
 
-版本 1.3.0。默认中文沟通。根据论文内容决定每页要解决的问题、所需证据和画面主次，交付可编辑 PPTX。
+版本 1.4.0。默认中文沟通。根据论文内容决定每页要解决的问题、所需证据和画面主次，交付可编辑 PPTX。
 
 ## 按任务读取
 
@@ -19,6 +19,8 @@ metadata:
 
 ## 可用工具
 
+拿到投稿包时，先识别正文、图注、主图与补表的版本关系。用 `read_paper.py --figure` 核对图号与上下文，用 `--sheet` 和 `--header-row` 读指定补表。对决定结论的数字检查分母、样本单位、方向和适用比较。把易混的解释放在关键页当场说清。图号是来源索引，讲述顺序由问题决定。
+
 论文定位用 `scripts/read_paper.py`。已有 PPTX 做答辩副本时可用 `scripts/prepare_defense.py`。新结果页可用 `build_deck.py` 的 `layout: auto`，比较图像比例和解读区占用。所有工具均由模型准备输入，用户无需手填配置。脚本校验文件位置和几何关系，科学结论由模型对照原文、图注和图像确认。
 
 跨平台生成入口为 `scripts/build_deck.py`，输入格式见 [deck-spec.md](references/deck-spec.md)。依赖可在项目独立 venv 中通过 `pip install -r requirements.txt` 安装。Windows 桌面有 PowerPoint 时，使用 `scripts/render_deck.ps1` 实际打开、渲染和检查文字溢出；也可使用已有 PowerPoint MCP。无 Office 时如实说明仅完成结构检查，不能把结构检查称作视觉检查。
@@ -26,6 +28,8 @@ metadata:
 公开技能时仅打包通用脚本、说明和合成示例。论文、未发表图像、讲稿、作者信息、账号信息、虚拟环境与测试输出留在用户工作区；公开这些材料需单独明确授权。不要默认计算文件哈希。
 
 ## 执行
+
+组合图可按 [分图与出处接口](references/deck-spec.md) 中的 `panel` 在 PowerPoint 内展示经核对的原图区域。使用 `check_delivery.py --pptx ... --panel-edges` 定位可能被切到的刻度、图例和相邻分图。复核时将图片和原图并排，按真实行列对齐中文标签，特别检查分组和重复。原始整图随文件内嵌，禁止用裁切隐藏不应随稿分享的内容。
 
 排版优先让证据图在投影中看得清。先识别画布空白和图像内部留白，比较横排、上下、主图配窄栏和整宽图配底注。解读只补充值得看的一处差异及其意义，标题和底栏避免重复。图片本身含大白边时，可在白底上用 `trim_white` 仅收紧纯白或全透明的外围，保留原图数据。对照原图检查浅色标记和边界。底图、边框和空色块不算内容。
 

@@ -190,6 +190,16 @@ JSON 内路径相对配置文件解析。图片按原比例嵌入，默认不裁
 
 ### 从论文到答辩
 
+**1.4.0 支持完整投稿包。** 按图号查看正文与分图说明，按表头行定位 Excel 补表，使用关键原文片段核对来源，按分图可见比例进行排版。讲稿可按最终顺序附上正文位置和工作表行号。可逆分图裁切保留整幅原图，不能用于脱敏。
+
+```bash
+python scripts/read_paper.py paper.docx --figure 2
+python scripts/read_paper.py supplement.xlsx --sheet Results --header-row 4 --limit 5
+python scripts/check_delivery.py --pptx output/defense.pptx --panel-edges --details
+```
+
+Excel 读取按需使用 openpyxl，文本型 PDF 读取按需使用 PyMuPDF。保持原来的基本依赖即可制作 PPTX 和读取 DOCX 或 Markdown。详见[分图、公式和补表](references/deck-spec.md#working-with-submission-packages)。
+
 以下命令分别用于读稿、将一份三页演示文稿组织为两页主讲和一页备答，以及复查。已有长稿时由模型根据讲述顺序改写页码、时长和备答标签。
 
 ```bash
@@ -267,4 +277,4 @@ powershell.exe -NoProfile -File .agents/skills/sci-ppt/scripts/export_components
 | [synthetic_deck.json](examples/synthetic_deck.json) | 不含科研数据的合成示例 |
 | [requirements.txt](requirements.txt) | Python依赖 |
 
-技能版本 **1.3.0**。在仓库根目录执行 `python -m unittest discover -s tests -v` 运行本地合成测试。Windows PowerPoint 实际放映检查另行执行。
+技能版本 **1.4.0**。在仓库根目录执行 `python -m unittest discover -s tests -v` 运行本地合成测试。Windows PowerPoint 实际放映检查另行执行。

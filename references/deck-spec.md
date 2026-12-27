@@ -39,3 +39,19 @@ For 1–3 images, `layout` can be `auto`, `side` or `bottom`. Auto compares actu
 When `paper` is set, each illustrated page needs manuscript anchors or a source. Anchors are checked against the file and retained in notes. Their existence cannot establish that an interpretation is correct. Keep figure labels, units, treatment direction and sample counts tied to the primary material. Recheck after edits that move paragraphs.
 
 Use `check_delivery.py --pptx deck.pptx --layout --details` for optional projection warnings. Small-text and sparse-area thresholds are review prompts. Top-level object boxes do not measure text inside images, grouped content, slide masters, irregular outlines or animations. Inspect actual previews. Exit 0 means no findings in the selected checks, 1 structural failure, 2 review needed.
+
+## Working with submission packages
+
+```bash
+python scripts/read_paper.py manuscript.docx --figure 2
+python scripts/read_paper.py supplement.xlsx --sheet Results --header-row 4 --limit 5
+python scripts/check_delivery.py --pptx talk.pptx --panel-edges --details
+```
+
+Figure lookup returns explicit mentions and a following panel paragraph when detected. It cannot expand every implicit reference or range. Check the source for shared legends and references to supplementary figures. Simple Office Math powers, subscripts and fractions are converted to plain text. More complex formulas may need manual review against the typeset copy. Use `anchor_checks` on a slide to pair an anchor with a short literal excerpt, for example `"anchors":["P34"], "anchor_checks":{"P34":"12 samples"}`. A changed excerpt stops the build for review. It does not test the scientific meaning.
+
+For Excel, `table_rows(path, sheet, header_row)` in `read_paper.py` yields one-based physical row numbers with dictionaries keyed by column name. It requires optional openpyxl. Use a unique header row. Formulas are read as cached results only. Missing caches and blank cells may be empty and must not be treated as zero. Check each selected row against its identifier and units.
+
+An image may include `"panel":[0.05,0.22,0.51,0.86]`. These are left, top, right and bottom **edges** relative to the upright original, between 0 and 1. The separate manual `box` remains x, y, width and height in inches. Automatic layouts use the visible region's aspect ratio. Choose the viewport after inspecting the input image and legend. Do not combine it with `trim_white`. Both methods keep the full source inside the PPTX. A cropped presentation is unsuitable for redaction.
+
+`--panel-edges` includes layout checks and inspects adjacent pixels across internal crop boundaries. It can flag intentional cuts through photos and miss pale text, fully omitted labels, or graphics inside groups. Inspect the four edges of each rendered panel, check legends and scale bars, then fix the viewport or change layouts. Do not move or repaint the underlying data.

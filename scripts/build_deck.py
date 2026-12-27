@@ -12,11 +12,11 @@ from pptx.oxml.xmlchemy import OxmlElement
 from pptx.util import Inches, Pt
 
 if __package__:
-    from .evidence_layout import compose, aspect, white_margins
-    from .read_paper import read
+    from .evidence_layout import compose, aspect, margins_for
+    from .read_paper import read, check_anchors
 else:
-    from evidence_layout import compose, aspect, white_margins
-    from read_paper import read
+    from evidence_layout import compose, aspect, margins_for
+    from read_paper import read, check_anchors
 
 
 def color(value):
@@ -87,7 +87,7 @@ def build(spec_path, output):
         with Image.open(path) as im:
             margins = item.get('_crop') if automatic else None
             if margins is None:
-                margins = white_margins(im) if item.get('trim_white') else (0,0,0,0)
+                margins = margins_for(im,item)
             iw, ih = aspect(im,margins), 1
         x, y, w, h = item['box']
         if w<=0 or h<=0:
@@ -109,8 +109,10 @@ def build(spec_path, output):
         elif page.get('insights'):
             raise ValueError(f'Slide {idx}: insights require an automatic layout')
         refs = page.get('anchors', [])
-        if not isinstance(refs, list) or any(k not in manuscript for k in refs):
-            raise ValueError(f'Slide {idx}: check paper and anchors {refs}')
+        try:
+            check_anchors(manuscript, refs, page.get('anchor_checks'))
+        except ValueError as exc:
+            raise ValueError(f'Slide {idx}: {exc}') from exc
         if paper and page.get('images') and not (refs or page.get('source')):
             raise ValueError(f'Slide {idx}: provide paper anchors or an external figure source')
         slide = prs.slides.add_slide(prs.slide_layouts[6])
