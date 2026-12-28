@@ -234,6 +234,71 @@ class Workflow(unittest.TestCase):
         self.assertLess(doc.index('Thank you'),doc.index('Dataset C'))
         self.assertIn('第 4 页',doc)
 
+    def test_group_titles_and_full_backup_questions(self):
+        deck=self.make()
+        guide=self.d/'talk.md'
+        for slide in deck.slides:
+            t=next(o for o in slide.shapes if o.name=='title')
+            g=slide.shapes.add_group_shape([t])
+            slide.shapes.add_group_shape([g])
+        plan=dict(main=[[2,30],[3,50]],backup=[[1,'Short']],discussion='Questions',
+                  sources={'1':'Table 1','3':'Figure 3'})
+        with redirect_stdout(StringIO()):
+            prepare_defense.build(deck,plan,self.out,guide)
+        text=guide.read_text(encoding='utf-8')
+        self.assertIn('## 01　Example 2',text)
+        self.assertIn('## 03　Questions',text)
+        self.assertIn('### 01　Example 1　·　放映文件第 4 页',text)
+        self.assertEqual([],check_delivery.check(self.out,guide=guide,layout=True)['errors'])
+
+    def test_guide_detects_stale_notes_titles_times_and_targets(self):
+        guide=self.d/'talk.md'
+        with redirect_stdout(StringIO()):
+            prepare_defense.build(self.make(),dict(main=[[1,35],[2,15]],backup=[[3,'Short']]),self.out,guide)
+        raw=guide.read_text(encoding='utf-8')
+        self.assertEqual([],check_delivery.check(self.out,guide=guide)['errors'])
+        for before,after in [('Observation 1','Observation 2'),('Example 2','Other'),
+                             ('00:35–00:50','00:32–00:50'),('第 4 页','第 3 页'),
+                             ('## 01　','## 02　'),('### 01　','## 04　')]:
+            with self.subTest(before=before):
+                self.assertIn(before,raw)
+                guide.write_text(raw.replace(before,after),encoding='utf-8')
+                self.assertEqual('FAIL',check_delivery.check(self.out,guide=guide)['status'])
+        guide.write_text(raw,encoding='utf-8')
+        doc=Presentation(self.out)
+        doc.slides[-1].notes_slide.notes_text_frame.clear()
+        doc.save(self.out)
+        self.assertTrue(any('empty speaker' in e for e in check_delivery.check(self.out,guide=guide)['errors']))
+
+    def test_guide_checks_final_links_after_editing(self):
+        guide=self.d/'talk.md'
+        plan=dict(main=[[1,35]],backup=[[2,'A'],[3,'B']],sources={2:'Fig. 1\nTable 2'})
+        with redirect_stdout(StringIO()):
+            prepare_defense.build(self.make(),plan,self.out,guide)
+        self.assertEqual([],check_delivery.check(self.out,guide=guide)['errors'])
+        doc=Presentation(self.out)
+        doc.slides[2].shapes[-1].click_action.target_slide=doc.slides[0]
+        doc.save(self.out)
+        self.assertTrue(any('return links' in e for e in check_delivery.check(self.out,guide=guide)['errors']))
+
+    def test_nested_group_projection_coordinates(self):
+        from pptx.util import Inches
+        p=Presentation()
+        s=p.slides.add_slide(p.slide_layouts[6])
+        obj=s.shapes.add_textbox(Inches(2),Inches(1),Inches(1),Inches(1))
+        obj.text='Caption'
+        inner=s.shapes.add_group_shape([obj])
+        outer=s.shapes.add_group_shape([inner])
+        outer.left,outer.top,outer.width=Inches(5),Inches(4),Inches(2)
+        box=next(check_delivery.layout_objects(s.shapes))[1]
+        self.assertEqual(tuple(map(Inches,[5,4,2,1])),box)
+        s.shapes.add_textbox(Inches(6),Inches(4),Inches(1),Inches(1)).text='Overlap'
+        p.save(self.out)
+        self.assertTrue(any('overlap' in w for w in check_delivery.check(self.out,layout=True)['warnings']))
+        outer.rotation=90
+        p.save(self.out)
+        self.assertTrue(any('transformed group' in w for w in check_delivery.check(self.out,layout=True)['warnings']))
+
 
 if __name__=='__main__':
     unittest.main()

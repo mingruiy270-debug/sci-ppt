@@ -2,6 +2,7 @@
 import argparse
 from io import BytesIO
 import json
+import re
 from pathlib import Path
 
 from pptx import Presentation
@@ -10,6 +11,8 @@ from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE, PP_ALIGN
 from pptx.oxml.xmlchemy import OxmlElement
 from pptx.util import Inches, Pt
+
+GUIDE_NAVIGATION = '点击问题跳转至备答页，点击返回按钮回到本页。'
 
 
 def label(slide, name, text, box, size, font, color, fill=None, centered=False):
@@ -42,10 +45,82 @@ def label(slide, name, text, box, size, font, color, fill=None, centered=False):
 
 
 def title(slide):
-    for shape in slide.shapes:
-        if shape.name in ('title','slide-title','cover-title') and shape.has_text_frame:
-            return shape.text.replace('\n', ' ')
-    return slide.shapes.title.text if slide.shapes.title is not None else ''
+    """Prefer explicit title objects, including native groups in school templates."""
+    def find(shapes):
+        for shape in shapes:
+            if (shape.has_text_frame and shape.name in ('title','slide-title','cover-title')
+                    and shape.text.strip()):
+                return ' '.join(shape.text.split())
+        for shape in shapes:
+            if hasattr(shape,'shapes'):
+                nested = find(shape.shapes)
+                if nested:
+                    return nested
+        return ''
+    name = find(slide.shapes)
+    placeholder = slide.shapes.title
+    return name or (' '.join(placeholder.text.split()) if placeholder is not None else '')
+
+
+def guide_issues(deck, guide):
+    """Check an exported sci-ppt guide against final slide order, titles and notes."""
+    raw = Path(guide).read_text(encoding='utf-8-sig')
+    headings = list(re.finditer(r'^(#{2,3}) (\d+)\u3000([^\n]*)$', raw, re.M))
+    slides = list(deck.slides)
+    if len(headings) != len(slides):
+        yield f'Guide has {len(headings)} entries for {len(slides)} slides'
+    def compact(text):
+        return ' '.join(text.split())
+    extra = 0
+    elapsed = 0
+    for i,(slide,heading) in enumerate(zip(slides,headings),1):
+        label,number,topic = heading.groups()
+        body = raw[heading.end():headings[i].start() if i<len(headings) else None].strip()
+        hidden = slide._element.get('show') in ('0','false')
+        if (label=='###') != hidden:
+            yield f'Slide {i}: guide disagrees with slide visibility'
+        if label=='###':
+            extra += 1
+            match = re.fullmatch(r'(.*?)　·　放映文件第 (\d+) 页',topic)
+            if not match or int(match[2]) != i or int(number) != extra:
+                yield f'Slide {i}: invalid backup number or target in guide'
+            if match:
+                topic = match[1]
+        elif int(number) != i:
+            yield f'Slide {i}: incorrect guide number'
+        menu = next((o for o in slide.shapes if o.name=='discussion' and o.has_text_frame),None)
+        is_menu = any(o.name.startswith('qa-') and o.click_action.target_slide is not None
+                      for o in slide.shapes)
+        expected = menu.text if is_menu and menu is not None else title(slide)
+        if expected and compact(topic) != compact(expected):
+            yield f'Slide {i}: guide title does not match deck'
+        if not topic.strip():
+            yield f'Slide {i}: missing guide title'
+        if is_menu:
+            body = body.removesuffix(GUIDE_NAVIGATION).strip()
+        else:
+            meta,sep,body = body.partition('\n')
+            if not sep or not re.search(r'(?:^|　·　)(?:来源　\S|原页 \d+$)',meta):
+                yield f'Slide {i}: missing guide source line'
+            if not hidden:
+                time = re.match(r'^(\d+):([0-5]\d)–(\d+):([0-5]\d)　·　',meta)
+                if not time:
+                    yield f'Slide {i}: missing or invalid guide time'
+                else:
+                    mm,ss,em,es = map(int,time.groups())
+                    if mm*60+ss != elapsed or em*60+es <= mm*60+ss:
+                        yield f'Slide {i}: non-contiguous or invalid guide time'
+                    elapsed = em*60+es
+        notes = slide.notes_slide.notes_text_frame.text if slide.has_notes_slide else ''
+        if not notes.strip():
+            yield f'Slide {i}: empty speaker notes'
+        elif compact(body) != compact(notes):
+            yield f'Slide {i}: guide text does not match speaker notes'
+    if extra:
+        try:
+            assert_navigation(deck,len(slides)-extra-1,extra)
+        except (ValueError, StopIteration, KeyError, IndexError, AttributeError):
+            yield 'Check the discussion slide and return links for all backup slides'
 
 
 def clock(seconds):
@@ -91,7 +166,7 @@ def build(prs, plan, output, guide=None):
         entries.extend([plan['source_note'],''])
     def cite(num):
         ref = sources.get(str(num),sources.get(num))
-        return f'来源　{ref}' if ref else f'原页 {num}'
+        return '来源　'+' '.join(ref.strip().splitlines()) if ref else f'原页 {num}'
     # python-pptx has no public slide move API. Move only index elements,
     # keeping the presentation relationships, notes and media intact.
     ids = prs.slides._sldIdLst
@@ -131,8 +206,8 @@ def build(prs, plan, output, guide=None):
         row_h = min(.53/rows, .19)
         top = .385+(.53-row_h*rows)/2
         menu.notes_slide.notes_text_frame.text = plan.get('closing_notes','谢谢各位老师，欢迎提问。')
-        entries.extend([f'## {len(main)+1:02}　答辩交流', '', menu.notes_slide.notes_text_frame.text,
-                        '', '点击问题跳转至备答页，点击返回按钮回到本页。', ''])
+        entries.extend([f'## {len(main)+1:02}　{plan.get("discussion","答辩交流")}', '', menu.notes_slide.notes_text_frame.text,
+                        '', GUIDE_NAVIGATION, ''])
         for n, (num,caption) in enumerate(extra):
             target = original[num-1]
             x,y = .045+width*(n%cols),top+row_h*(n//cols)
@@ -155,7 +230,7 @@ def build(prs, plan, output, guide=None):
             back = label(target,'back-to-qa',plan.get('back_label','返回'),slot,
                          min(13*k,slot[3]*49,slot[2]*27),font,'FFFFFF',accent,True)
             back.click_action.target_slide = menu
-            entries.extend([f'### {n+1:02}　{caption}　·　放映文件第 {len(main)+n+2} 页', '', cite(num), '',
+            entries.extend([f'### {n+1:02}　{title(target) or caption}　·　放映文件第 {len(main)+n+2} 页', '', cite(num), '',
                             target.notes_slide.notes_text_frame.text,''])
     if plan.get('title'):
         prs.core_properties.title = plan['title']

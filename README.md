@@ -190,7 +190,9 @@ JSON 内路径相对配置文件解析。图片按原比例嵌入，默认不裁
 
 ### 从论文到答辩
 
-**1.4.0 支持完整投稿包。** 按图号查看正文与分图说明，按表头行定位 Excel 补表，使用关键原文片段核对来源，按分图可见比例进行排版。讲稿可按最终顺序附上正文位置和工作表行号。可逆分图裁切保留整幅原图，不能用于脱敏。
+**1.5.0 增加答辩讲稿与组合版式复核。** 指定学校模板时直接使用原文件的副本。脚本能读取组合内的标题，按模板中的缩放和位置检查图文，并将导出的讲稿与最终 PPTX 逐页核对。备答目录可用短标签，讲稿保留完整问题。投影时仍需对照备注检查图例、指图方向和关键证据的大小。
+
+按图号查看正文与分图说明，按表头行定位 Excel 补表，使用关键原文片段核对来源，按分图可见比例进行排版。讲稿可按最终顺序附上正文位置和工作表行号。可逆分图裁切保留整幅原图，不能用于脱敏。
 
 ```bash
 python scripts/read_paper.py paper.docx --figure 2
@@ -205,7 +207,7 @@ Excel 读取按需使用 openpyxl，文本型 PDF 读取按需使用 PyMuPDF。�
 ```bash
 python scripts/read_paper.py paper.docx --find "Results|Figure|研究结果|图"
 python scripts/prepare_defense.py talk.pptx examples/defense_plan.json --output output/defense.pptx --guide output/talk.md
-python scripts/check_delivery.py --pptx output/defense.pptx --baseline talk.pptx --layout --details
+python scripts/check_delivery.py --pptx output/defense.pptx --guide output/talk.md --baseline talk.pptx --panel-edges --details
 ```
 
 可选参数：`--components <目录>` 检查组件，`--baseline <修改前PPTX>` 辅助检测原生对象ID丢失；ID变化本身不证明视觉错误。
@@ -277,4 +279,4 @@ powershell.exe -NoProfile -File .agents/skills/sci-ppt/scripts/export_components
 | [synthetic_deck.json](examples/synthetic_deck.json) | 不含科研数据的合成示例 |
 | [requirements.txt](requirements.txt) | Python依赖 |
 
-技能版本 **1.4.0**。在仓库根目录执行 `python -m unittest discover -s tests -v` 运行本地合成测试。Windows PowerPoint 实际放映检查另行执行。
+技能版本 **1.5.0**。在仓库根目录执行 `python -m unittest discover -s tests -v` 运行本地合成测试。Windows PowerPoint 实际放映检查另行执行。

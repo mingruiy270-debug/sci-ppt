@@ -2,12 +2,12 @@
 name: sci-ppt
 description: Design editable academic PowerPoint decks from manuscripts, figure assets and existing presentations. Use for thesis defenses, paper-to-PPT, journal clubs, lab meetings and scientific diagram reconstruction. Supports evidence-led layout, timed talks, linked backup slides, speaker notes and rendered slide review.
 metadata:
-  version: "1.4.0"
+  version: "1.5.0"
 ---
 
 # sci-ppt skill
 
-版本 1.4.0。默认中文沟通。根据论文内容决定每页要解决的问题、所需证据和画面主次，交付可编辑 PPTX。
+版本 1.5.0。默认中文沟通。根据论文内容决定每页要解决的问题、所需证据和画面主次，交付可编辑 PPTX。
 
 ## 指定学校模板时的强制规则
 
@@ -36,6 +36,8 @@ metadata:
 公开技能时仅打包通用脚本、说明和合成示例。论文、未发表图像、讲稿、作者信息、账号信息、虚拟环境与测试输出留在用户工作区；公开这些材料需单独明确授权。不要默认计算文件哈希。
 
 ## 执行
+
+答辩稿按讲稿实际指向的部分检查投影可读性。逐页在放映画面上找到讲稿提到的行、列、颜色、标记和比较组。若整图很大但关键标签仍小，放大完整子图或独立分支，保留相关图例，明确标注局部。把代表图和对应定量相邻排放。改动版式后同步修订页内说明、备注与讲稿，再连读相邻两页的过渡。使用本技能导出的答辩讲稿时，运行 `check_delivery.py --pptx ... --guide ... --panel-edges` 核对终稿。此检查无法判断指图位置与科学含义是否正确。
 
 组合图可按 [分图与出处接口](references/deck-spec.md) 中的 `panel` 在 PowerPoint 内展示经核对的原图区域。使用 `check_delivery.py --pptx ... --panel-edges` 定位可能被切到的刻度、图例和相邻分图。复核时将图片和原图并排，按真实行列对齐中文标签，特别检查分组和重复。原始整图随文件内嵌，禁止用裁切隐藏不应随稿分享的内容。
 

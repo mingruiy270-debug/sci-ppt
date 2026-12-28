@@ -55,16 +55,41 @@ def cropped_edges(shape):
         return result
 
 
+def layout_objects(shapes, frame=(0,0,1,1)):
+    """Map unrotated nested group coordinates to slide EMUs."""
+    from pptx.oxml.ns import qn
+    ox,oy,sx,sy = frame
+    for shape in shapes:
+        if None in (shape.left,shape.top,shape.width,shape.height):
+            continue
+        x,y = ox+sx*shape.left,oy+sy*shape.top
+        w,h = sx*shape.width,sy*shape.height
+        if not hasattr(shape,'shapes'):
+            yield shape,(x,y,w,h)
+            continue
+        xf = shape._element.grpSpPr.xfrm
+        if xf is None or shape.rotation or xf.get('flipH') in ('1','true') or xf.get('flipV') in ('1','true'):
+            yield shape,None
+            continue
+        offset,extent = xf.find(qn('a:chOff')),xf.find(qn('a:chExt'))
+        if offset is None or extent is None or not extent.cx or not extent.cy:
+            yield shape,None
+            continue
+        ax,ay = w/extent.cx,h/extent.cy
+        yield from layout_objects(shape.shapes,(x-ax*offset.x,y-ay*offset.y,ax,ay))
+
+
 def layout_issues(slide, page, width, height, panel_edges=False):
     """Flag candidates for review, ignoring backgrounds and small incidental intersections."""
     items, figures = [], []
-    for shape in slide.shapes:
+    for shape,box in layout_objects(slide.shapes):
+        if box is None:
+            yield f'Slide {page}: inspect transformed group manually: {shape.name}#{shape.shape_id}'
+            continue
         picture = shape.shape_type == 13
         if not picture and not (shape.has_text_frame and shape.text.strip()):
             continue
-        if None in (shape.left,shape.top,shape.width,shape.height):
-            continue
-        x,y,w,h = shape.left/width,shape.top/height,shape.width/width,shape.height/height
+        x,y,w,h = box[0]/width,box[1]/height,box[2]/width,box[3]/height
         tag = f'{shape.name}#{shape.shape_id}'
         if min(x,y)<-.002 or max(x+w,y+h)>1.002:
             yield f'Slide {page}: outside page: {tag}'
@@ -95,7 +120,7 @@ def layout_issues(slide, page, width, height, panel_edges=False):
             yield f'Slide {page}: possible overlap: {a[0]} / {b[0]}'
 
 
-def check(pptx, components=None, baseline=None, layout=False, panel_edges=False):
+def check(pptx, components=None, baseline=None, layout=False, panel_edges=False, guide=None):
     errors, warnings = [], []
     counts = {'slides': 0, 'text_runs': 0, 'components': 0}
     try:
@@ -124,6 +149,15 @@ def check(pptx, components=None, baseline=None, layout=False, panel_edges=False)
                         errors.append(f'Broken relationship: {rel} -> {member}')
     except Exception as exc:
         errors.append(f'Cannot read presentation: {type(exc).__name__}: {exc}')
+    if guide is not None and not errors:
+        try:
+            if __package__:
+                from .prepare_defense import guide_issues
+            else:
+                from prepare_defense import guide_issues
+            errors.extend(guide_issues(deck,guide))
+        except (OSError, UnicodeError, ValueError, AttributeError, KeyError) as exc:
+            errors.append(f'Cannot verify guide: {exc}')
     if baseline and not errors:
         try:
             before, after = inventory(Presentation(baseline)), inventory(deck)
@@ -176,11 +210,12 @@ def main():
     parser.add_argument('--pptx', type=Path, required=True)
     parser.add_argument('--components', type=Path)
     parser.add_argument('--details', action='store_true')
+    parser.add_argument('--guide',type=Path,help='Verify a prepare_defense Markdown guide against the final PPTX')
     parser.add_argument('--layout', action='store_true', help='Review text/picture bounds, scale and overlaps')
     parser.add_argument('--baseline', type=Path, help='Optional pre-grouping PPTX; detect native object loss, not visual fidelity')
     parser.add_argument('--panel-edges',action='store_true',help='Include layout checks and flag crops crossing dark pixels; inspect each flag visually')
     args = parser.parse_args()
-    result = check(args.pptx, args.components, args.baseline, args.layout, args.panel_edges)
+    result = check(args.pptx, args.components, args.baseline, args.layout, args.panel_edges, args.guide)
     if args.details:
         print(json.dumps(result, ensure_ascii=True, indent=2))
     else:
