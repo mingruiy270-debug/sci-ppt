@@ -9,6 +9,14 @@ metadata:
 
 版本 1.4.0。默认中文沟通。根据论文内容决定每页要解决的问题、所需证据和画面主次，交付可编辑 PPTX。
 
+## 指定学校模板时的强制规则
+
+用户指定学校、学院或学位答辩模板时，**必须以指定模板原件的副本制作整份 PPT**，即使要求“从头制作”也适用。用户沿用此前模板时，先查项目记录。若原件缺失、无法打开或有多个候选且无法确认，先请用户补充或确认，未经同意不得换用通用模板。
+
+保留原母版、主题、页面比例、校徽、页眉页脚及各版式的固定元素。按模板替换示例文字与图片，封面、正文、致谢及备答页均沿用相应版式。缺少对应版式时，从同一母版下最接近的版式扩展。禁止用空白稿仿色、单贴校徽或铺模板截图替代套用。
+
+使用 python-pptx 时从 `Presentation(template_path)` 开始，另存新文件。通用生成器若从空白稿起步，改用模板专用脚本或 PowerPoint 原生编辑。交付前核对母版和版式关联，逐页对照模板渲染图，检查示例内容是否清除、固定标识是否完整、图文有无遮挡。
+
 ## 按任务读取
 
 - 学位答辩或将组会稿改为答辩稿，读取 [答辩设计](references/defense.md) 和 [论文汇报](references/paper-to-deck.md)。先给出一条能口述的结论和支撑它的问题链，再分配主讲时间、备答证据和讨论页。沿用用户认可的母版和图源，原稿另存。用户限定讲稿内容时，备注也遵守同样的取舍。
@@ -23,7 +31,7 @@ metadata:
 
 论文定位用 `scripts/read_paper.py`。已有 PPTX 做答辩副本时可用 `scripts/prepare_defense.py`。新结果页可用 `build_deck.py` 的 `layout: auto`，比较图像比例和解读区占用。所有工具均由模型准备输入，用户无需手填配置。脚本校验文件位置和几何关系，科学结论由模型对照原文、图注和图像确认。
 
-跨平台生成入口为 `scripts/build_deck.py`，输入格式见 [deck-spec.md](references/deck-spec.md)。依赖可在项目独立 venv 中通过 `pip install -r requirements.txt` 安装。Windows 桌面有 PowerPoint 时，使用 `scripts/render_deck.ps1` 实际打开、渲染和检查文字溢出；也可使用已有 PowerPoint MCP。无 Office 时如实说明仅完成结构检查，不能把结构检查称作视觉检查。
+未指定学校模板时，跨平台生成入口为 `scripts/build_deck.py`，输入格式见 [deck-spec.md](references/deck-spec.md)。依赖可在项目独立 venv 中通过 `pip install -r requirements.txt` 安装。Windows 桌面有 PowerPoint 时，使用 `scripts/render_deck.ps1` 实际打开、渲染和检查文字溢出；也可使用已有 PowerPoint MCP。无 Office 时如实说明仅完成结构检查，不能把结构检查称作视觉检查。
 
 公开技能时仅打包通用脚本、说明和合成示例。论文、未发表图像、讲稿、作者信息、账号信息、虚拟环境与测试输出留在用户工作区；公开这些材料需单独明确授权。不要默认计算文件哈希。
 
